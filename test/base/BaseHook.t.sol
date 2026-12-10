@@ -43,6 +43,16 @@ contract BaseHookTest is HookTest {
         vm.label(Currency.unwrap(currency1), "currency1");
     }
 
+    function test_constructor_fuzz_invalidPermissions_reverts(bytes32 salt) public {
+        bytes32 initCodeHash = keccak256(abi.encodePacked(type(BaseHookMock).creationCode, abi.encode(manager)));
+        address predicted = vm.computeCreate2Address(salt, initCodeHash, address(this));
+        uint160 expectedFlags = uint160(address(hook)) & Hooks.ALL_HOOK_MASK;
+        vm.assume((uint160(predicted) & Hooks.ALL_HOOK_MASK) != expectedFlags);
+
+        vm.expectRevert(abi.encodeWithSelector(Hooks.HookAddressNotValid.selector, predicted));
+        new BaseHookMock{salt: salt}(manager);
+    }
+
     function test_initialize_succeeds() public {
         vm.expectEmit(address(hook));
         emit BaseHookMock.BeforeInitialize();

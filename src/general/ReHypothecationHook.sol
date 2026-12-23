@@ -217,6 +217,7 @@ abstract contract ReHypothecationHook is BaseHook, ERC20, ReentrancyGuardTransie
         if (address(_poolKey.hooks) == address(0)) revert NotInitialized();
         if (_isJITLocked()) revert JITLocked();
         if (totalSupply() != 0) revert AlreadySeeded();
+        if (msg.value > 0 && !_poolKey.currency0.isAddressZero()) revert InvalidMsgValue();
 
         shares = Math.sqrt(amount0 * amount1);
         uint256 minShares = 100 * 10 ** uint256(_decimalsOffset());
@@ -262,6 +263,7 @@ abstract contract ReHypothecationHook is BaseHook, ERC20, ReentrancyGuardTransie
         if (_isJITLocked()) revert JITLocked();
         if (totalSupply() == 0) revert NotSeeded();
         if (shares == 0) revert ZeroShares();
+        if (msg.value > 0 && !_poolKey.currency0.isAddressZero()) revert InvalidMsgValue();
 
         (uint256 amount0, uint256 amount1) = previewMint(shares);
         if (amount0 > amount0Max || amount1 > amount1Max) revert TooMuchSlippage();

@@ -355,6 +355,13 @@ contract ReHypothecationHookERC4626Test is HookTest, BalanceDeltaAssertions {
         hook.seedLiquidity(1000, 1000);
     }
 
+    function test_seed_unexpectedMsgValue_reverts() public {
+        vm.deal(lp1, 1 ether);
+        vm.prank(lp1);
+        vm.expectRevert(ReHypothecationHook.InvalidMsgValue.selector);
+        hook.seedLiquidity{value: 1 ether}(SEED, SEED);
+    }
+
     function test_seed_mintsSqrtShares() public {
         uint256 amount0 = 4e18;
         uint256 amount1 = 1e18;
@@ -442,6 +449,14 @@ contract ReHypothecationHookERC4626Test is HookTest, BalanceDeltaAssertions {
         _seed();
         vm.expectRevert(ReHypothecationHook.ZeroShares.selector);
         hook.addReHypothecatedLiquidity(0, type(uint256).max, type(uint256).max);
+    }
+
+    function test_add_unexpectedMsgValue_reverts() public {
+        _seed();
+        vm.deal(lp1, 1 ether);
+        vm.prank(lp1);
+        vm.expectRevert(ReHypothecationHook.InvalidMsgValue.selector);
+        hook.addReHypothecatedLiquidity{value: 1 ether}(1e15, type(uint256).max, type(uint256).max);
     }
 
     function testFuzz_add_singleLP(uint128 shares) public {

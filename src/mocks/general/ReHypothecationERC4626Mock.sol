@@ -23,6 +23,7 @@ contract ERC4626YieldSourceMock is ERC4626 {
 
 /// @title ReHypothecationERC4626Mock
 /// @notice A mock implementation of the ReHypothecationHook for ERC-4626 yield sources.
+/// NOTE: This mock implementation is for testing purposes only, and is not a reference for production integrations.
 contract ReHypothecationERC4626Mock is ReHypothecationHook {
     using Math for *;
     using SafeERC20 for IERC20;

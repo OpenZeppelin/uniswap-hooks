@@ -61,8 +61,14 @@ import {CurrencySettler} from "../utils/CurrencySettler.sol";
  * WARNING: Since assets are rehypothecated into external yield sources, liquidity providers are exposed to their risks,
  * such as yield variations and losses. Every addition, removal and swap moves assets into or out of the sources, so a
  * source must change {_getAmountInYieldSource} by the amount moved, apart from rounding, and accept every call. Sources
- * that charge fees on these calls are not supported, and a paused, capped or gated source reverts swaps. A third party
- * can cause this by filling a permissionless deposit cap.
+ * that charge fees on these calls are not supported, and a paused, capped or gated source can revert any of these
+ * operations. A third party can cause this, for example by filling a permissionless deposit cap.
+ *
+ * WARNING: The liquidity for each swap is sized from the amounts read from the yield sources at that moment, while the
+ * pool price persists between swaps (see {_getLiquidityToUse}). If the amounts used for sizing can drop, even briefly
+ * within a single transaction, the price can be moved cheaply against the reduced liquidity, and later swaps can
+ * execute from that price at the expense of liquidity providers. Carefully review how each yield source behaves before
+ * integrating it.
  *
  * WARNING: This hook relies on the PoolManager singleton token reserves for flash accounting debts and credits during swaps.
  * During `afterSwap`, the hook briefly generates token debts to the PoolManager even before users transfer their swap tokens.
@@ -194,8 +200,8 @@ abstract contract ReHypothecationHook is BaseHook, ERC20, ReentrancyGuardTransie
      * NOTE: After a full withdrawal, the virtual shares' residual stays in the yield sources and the next seeder
      * can redeem it. Consider overriding this function to restrict the caller.
      *
-     * NOTE: The amounts should be provided close to the pool's current price, otherwise part of the seeded
-     * liquidity may sit idle until swaps rebalance it. See {_getLiquidityToUse}.
+     * WARNING: The pool price is not validated and can change before the seed executes, even while the pool has no
+     * shares. Seeding away from the market price exposes the seeder to losses.
      *
      * WARNING: A third party can front-run the seed with a skewed ratio that leaves the hook with negligible usable
      * liquidity. Consider seeding atomically with pool initialization, or overriding this function to restrict the
@@ -350,8 +356,8 @@ abstract contract ReHypothecationHook is BaseHook, ERC20, ReentrancyGuardTransie
         // Snapshot the position's tick bounds so `afterSwap` removes exactly what is added here.
         _snapshotActiveTicks();
 
-        // Get the liquidity to be used from the amounts currently deposited in the yield sources. The hook
-        // is the pool's only liquidity, so a swap it cannot back must revert.
+        // Size the liquidity from the yield sources. The hook is the pool's only liquidity, so the swap reverts
+        // when there is none to provide.
         uint256 liquidityToUse = _getLiquidityToUse(_activeTickLower(), _activeTickUpper());
         // slither-disable-next-line incorrect-equality
         if (liquidityToUse == 0) revert NoUsableLiquidity();
@@ -510,9 +516,8 @@ abstract contract ReHypothecationHook is BaseHook, ERC20, ReentrancyGuardTransie
     /**
      * @dev Calculates the `liquidity` to be provided just-in-time for incoming swaps.
      *
-     * By default, returns the maximum liquidity that can be provided given the balances the hook can
-     * currently withdraw from the yield sources (see {_getMaxWithdrawFromYieldSource}), so the position
-     * removed in `afterSwap` never exceeds what the yield sources can return in the same transaction.
+     * By default, returns the maximum liquidity that can be provided at the current pool price given the
+     * amounts returned by {_getMaxWithdrawFromYieldSource} for each currency.
      *
      * Since the internal pool price (ratio of currency0 to currency1) must be preserved for providing
      * liquidity to the single hook-owned position range, not necessarily all the assets in the yield
@@ -707,14 +712,16 @@ abstract contract ReHypothecationHook is BaseHook, ERC20, ReentrancyGuardTransie
     function _getAmountInYieldSource(Currency currency) internal view virtual returns (uint256 amount);
 
     /**
-     * @dev Returns the maximum `amount` of `currency` that can currently be withdrawn from its yield source.
+     * @dev Returns the maximum `amount` of `currency` considered withdrawable from its yield source when sizing the
+     * just-in-time liquidity provided during swaps. Share pricing instead uses {_getAmountInYieldSource}.
      *
-     * Used to size the just-in-time liquidity provided during swaps, so the hook never provisions more than it
-     * can withdraw back in the same transaction. Share pricing instead uses {_getAmountInYieldSource}, the full
-     * reported balance.
+     * Defaults to {_getAmountInYieldSource}, the full reported balance. A swap that requires more than the yield
+     * source can return at that moment reverts.
      *
-     * Defaults to {_getAmountInYieldSource}. Override for yield sources whose immediately-withdrawable amount can
-     * be below the reported balance, such as ERC-4626 `maxWithdraw`, or capped or gated sources.
+     * WARNING: Overriding this function changes the liquidity that backs each swap, and therefore how far a swap moves
+     * the pool price. An amount that can fall below the reported balance, even temporarily, such as one that depends
+     * on the available liquidity of a lending market, exposes liquidity providers to swaps at unfavorable prices.
+     * Consider the associated risks before overriding.
      */
     function _getMaxWithdrawFromYieldSource(Currency currency) internal view virtual returns (uint256) {
         return _getAmountInYieldSource(currency);

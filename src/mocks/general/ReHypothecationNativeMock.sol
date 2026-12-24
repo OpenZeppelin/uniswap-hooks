@@ -60,6 +60,7 @@ contract NativeYieldSourceMock is ERC20 {
 /// @title ReHypothecationNativeMock
 /// @notice A mock implementation of the ReHypothecationHook for a mixed use case of native ETH and ERC20 tokens.
 /// The ERC20 is invested into an ERC-4626 yield source, while the native ETH is invested into a native yield source.
+/// NOTE: This mock implementation is for testing purposes only, and is not a reference for production integrations.
 contract ReHypothecationNativeMock is ReHypothecationHook {
     using SafeERC20 for IERC20;
 
